@@ -1,0 +1,1156 @@
+<!doctype html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AVR simulacija — FETCH/DECODE/EXEC + tok podataka (PRO)</title>
+  <style>
+    :root{
+      --bg:#f7f7fb; --panel:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb;
+      --shadow:0 1px 2px rgba(0,0,0,.06);
+      --hi:#f59e0b; --hiBg:#fef3c7;
+      --ok:#16a34a; --okBg:#dcfce7;
+      --bad:#ef4444; --badBg:#fee2e2;
+      --arrow:#ef4444;
+      --blue:#2563eb; --blueBg:#dbeafe;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    .wrap{max-width:1180px;margin:0 auto;padding:18px;display:grid;gap:14px}
+    .title{text-align:center;font-weight:900;font-size:20px}
+
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+    .content{padding:14px}
+    .muted{color:var(--muted);font-size:12px;line-height:1.35}
+
+    .grid2{display:grid;gap:12px;grid-template-columns:1fr}
+    @media (min-width:980px){.grid2{grid-template-columns:1.2fr .8fr}}
+
+    .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+    .left{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+
+    button,select{
+      border:1px solid var(--border);
+      background:#f3f4f6;
+      border-radius:10px;
+      padding:8px 10px;
+      cursor:pointer;
+      font-size:13px;
+      transition: filter .15s ease, transform .06s ease;
+    }
+    button:hover{filter:brightness(.97)}
+    button:active{transform:translateY(1px)}
+    button:disabled{opacity:.55;cursor:not-allowed}
+
+    .b-orange{background:#ffedd5;border-color:#fed7aa;color:#7c2d12}
+    .b-yellow{background:#fef9c3;border-color:#fde68a;color:#713f12}
+    .b-blue{background:#dbeafe;border-color:#bfdbfe;color:#1e3a8a}
+    .b-green{background:#dcfce7;border-color:#bbf7d0;color:#14532d}
+    .b-purple{background:#ede9fe;border-color:#ddd6fe;color:#4c1d95}
+    .b-dark{background:#111827;border-color:#111827;color:#fff}
+    .b-dark:hover{filter:brightness(1.05)}
+
+    .chip{border:1px solid var(--border);background:#fff;padding:8px 10px;border-radius:10px;font-size:13px;display:flex;gap:8px;align-items:center}
+
+    .svgwrap{width:100%;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:#fff;position:relative}
+    svg{width:100%;height:auto;display:block}
+
+    .caption{margin-top:10px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:10px}
+    .caption .t{font-weight:900}
+    .caption .d{margin-top:6px;font-size:13px;line-height:1.45}
+    .caption .d .k{color:var(--muted);font-size:12px;margin-bottom:6px}
+    .caption .d code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:#f3f4f6;border:1px solid var(--border);padding:2px 6px;border-radius:8px}
+    .caption .d ul{margin:8px 0 0 18px}
+    .caption .d li{margin:4px 0}
+
+    textarea{
+      width:100%;height:260px;padding:10px;border:1px solid var(--border);border-radius:10px;
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:#fff
+    }
+
+    .sectionTitle{font-size:14px;margin:0 0 8px 0;font-weight:900}
+
+    .rightStack{display:grid;gap:12px}
+    .smallGrid{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+    @media (min-width:980px){.smallGrid{grid-template-columns:1fr 1fr 1fr 1fr}}
+    .state{border:1px solid var(--border);border-radius:12px;padding:10px;background:#fff}
+    .state .k{color:var(--muted);font-size:12px}
+    .state .v{margin-top:6px;font-weight:900;font-size:13px;word-break:break-word}
+
+    .bitRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .bit{display:flex;align-items:center;gap:6px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:6px 8px;font-size:12px}
+    .bit b{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    .bit.on{border-color:#bbf7d0;background:var(--okBg);color:var(--ok)}
+    .bit.off{color:var(--muted)}
+
+    .memGrid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px}
+    .memCell{border:1px solid var(--border);border-radius:10px;padding:8px;background:#fff;font-size:12px}
+    .memCell.active{background:var(--hiBg);border-color:var(--hi)}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+    .hr{height:1px;background:var(--border);margin:12px 0}
+
+    /* Viz anim */
+    .blk{transition:transform .22s ease, filter .22s ease, opacity .22s ease}
+    .blk.active{transform:scale(1.02);filter:drop-shadow(0 8px 12px rgba(0,0,0,.10))}
+    .blk.dim{opacity:.25}
+    .wire{opacity:.18;transition:opacity .2s ease}
+    .wire.on{opacity:.55;stroke-dasharray:6 8;animation:flow .85s linear infinite}
+    @keyframes flow{0%{stroke-dashoffset:120}100%{stroke-dashoffset:0}}
+    .arrow{opacity:0;transition:opacity .18s ease}
+    .arrow.on{opacity:1}
+    @keyframes draw{from{stroke-dashoffset:var(--dash,240);opacity:.2}to{stroke-dashoffset:0;opacity:1}}
+    .arrow.draw{animation:draw .55s ease-out both}
+
+    /* Token (moving dot) */
+    .token{opacity:0;transition:opacity .15s ease;}
+    .token.on{opacity:1;}
+
+    /* Self-test */
+    .testSummary{
+      display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+      padding:10px;border:1px solid var(--border);border-radius:12px;background:#fff
+    }
+    .badge{
+      display:inline-flex;align-items:center;gap:8px;
+      border:1px solid var(--border);border-radius:999px;padding:6px 10px;font-size:12px;background:#fff
+    }
+    .badge.ok{background:var(--okBg);border-color:#bbf7d0;color:var(--ok)}
+    .badge.bad{background:var(--badBg);border-color:#fecaca;color:var(--bad)}
+    .badge.info{background:var(--blueBg);border-color:#bfdbfe;color:var(--blue)}
+
+    table{width:100%;border-collapse:separate;border-spacing:0;margin-top:10px}
+    th,td{border:1px solid var(--border);padding:8px;vertical-align:top;font-size:12px}
+    th{background:#f3f4f6;text-align:left}
+    td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    tr:first-child th{border-top-left-radius:10px;border-top-right-radius:10px}
+    tr:last-child td:first-child{border-bottom-left-radius:10px}
+    tr:last-child td:last-child{border-bottom-right-radius:10px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="title">🎞️ AVR simulacija: FETCH/DECODE/EXEC + tok podataka (PRO)</div>
+
+    <div class="card">
+      <div class="content">
+        <div class="toolbar">
+          <div class="left">
+            <button class="b-green" id="restart">🔁 Početak</button>
+            <button class="b-dark" id="play">▶️ Pokreni</button>
+            <button class="b-orange" id="pause" disabled>⏸ Pauza</button>
+
+            <button class="b-blue" id="prev">◀️ Prethodno</button>
+            <button class="b-blue" id="next">Sljedeće ▶️</button>
+
+            <div class="chip">
+              <span>Brzina</span>
+              <select id="speed">
+                <option value="2600">Sporije</option>
+                <option value="1800" selected>Normalno</option>
+                <option value="1100">Brže</option>
+              </select>
+            </div>
+
+            <div class="chip" title="SUB Carry: 'AVR' je strože ponašanje (borrow), 'Učenje' je pojednostavljeno za nastavu.">
+              <span>Carry kod SUB</span>
+              <select id="carryMode">
+                <option value="teach" selected>Učenje</option>
+                <option value="avr">AVR</option>
+              </select>
+            </div>
+
+            <div class="chip">
+              <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+                <input id="autoTest" type="checkbox" checked />
+                Auto self-test
+              </label>
+            </div>
+
+            <button class="b-purple" id="runTests">🧪 Pokreni test</button>
+          </div>
+
+          <div class="muted" id="stepCounter"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="content">
+          <h2 class="sectionTitle">🎞️ Simulacija (FETCH → DECODE → EXEC)</h2>
+          <div class="svgwrap" id="viz"></div>
+
+          <div class="caption">
+            <div class="t" id="stepTitle"></div>
+            <div class="d" id="stepDesc"></div>
+          </div>
+
+          <div class="hr"></div>
+
+          <h2 class="sectionTitle">📝 Program</h2>
+          <div class="muted">
+            Podržano: <b>LDI</b>, <b>ADD</b>, <b>SUB</b>, <b>JMP</b>, <b>NOP</b>, <b>MOV</b>, <b>AND</b>, <b>OR</b>, <b>EOR</b>, <b>INC</b>, <b>DEC</b>
+            + labele (<code>ime:</code>) + komentari s <code>;</code>.
+          </div>
+
+          <textarea id="program" style="margin-top:10px;"></textarea>
+
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center;">
+            <button class="b-green" id="apply">✅ Primijeni</button>
+
+            <div class="chip">
+              <span>Primjer</span>
+              <select id="examplePick">
+                <option value="ex1" selected>Primjer 1: Petlja (ADD/SUB/JMP)</option>
+                <option value="ex2">Primjer 2: Bit-operacije + INC/DEC</option>
+                <option value="ex3">Primjer 3: Overflow V + sign N/S</option>
+              </select>
+            </div>
+            <button class="b-yellow" id="loadExample">Učitaj primjer</button>
+
+            <div class="muted">Tipke: <span class="mono">←</span>/<span class="mono">→</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rightStack">
+        <div class="card">
+          <div class="content">
+            <h2 class="sectionTitle">📌 Trenutno stanje</h2>
+
+            <div class="smallGrid">
+              <div class="state"><div class="k">PC (word) / mem (byte)</div><div class="v" id="pc"></div></div>
+              <div class="state"><div class="k">CC (ciklusi)</div><div class="v" id="cc"></div></div>
+              <div class="state"><div class="k">SP</div><div class="v" id="sp"></div></div>
+              <div class="state"><div class="k">R16 / R17</div><div class="v" id="regs"></div></div>
+            </div>
+
+            <div class="state" style="margin-top:10px;">
+              <div class="k">SREG (I T H S V N Z C)</div>
+              <div class="v mono" id="sregHex"></div>
+              <div class="bitRow" id="sregBits"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="content">
+            <h2 class="sectionTitle">🧠 Program Memory</h2>
+            <div class="muted">Prikaz 16-bitnih riječi (word adrese) + aktivna riječ(e) prema PC.</div>
+            <div class="memGrid" id="memGrid"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="content">
+            <h2 class="sectionTitle">🧪 Self-test</h2>
+
+            <div class="testSummary" style="margin-top:10px;">
+              <div class="badge info" id="testHint">Spremno</div>
+              <div class="badge" id="testScore">-</div>
+              <div class="muted" id="testNote">Klikni “🧪 Pokreni test”</div>
+            </div>
+
+            <div id="testTableWrap"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ========= Helpers ========= */
+const $ = (id)=>document.getElementById(id);
+const hex2 = (n)=>"0x"+(n&0xFF).toString(16).toUpperCase().padStart(2,"0");
+const hex4 = (n)=>"0x"+(n&0xFFFF).toString(16).toUpperCase().padStart(4,"0");
+const wordHex = (w)=> (w>>>0).toString(16).toUpperCase().padStart(4,"0");
+function normLine(line){ return String(line).replace(/;.*$/g,"").trim(); }
+function parseImm(s){
+  const t = s.trim();
+  if(/^0x[0-9a-f]+$/i.test(t)) return parseInt(t,16);
+  if(/^\d+$/i.test(t)) return parseInt(t,10);
+  return NaN;
+}
+function escapeHtml(s){
+  return String(s)
+    .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;").replaceAll("'","&#039;");
+}
+function bin8(n){ return (n & 0xFF).toString(2).padStart(8,"0"); }
+function bin8Grouped(n){ const b=bin8(n); return `${b.slice(0,4)} ${b.slice(4)}`; }
+function signed8(n){ const v=n&0xFF; return (v&0x80)?(v-256):v; }
+function bin16Grouped(w){
+  const b=(w&0xFFFF).toString(2).padStart(16,"0");
+  return `${b.slice(0,4)} ${b.slice(4,8)} ${b.slice(8,12)} ${b.slice(12)}`;
+}
+
+/* ========= AVR opcode encoders (minimalni set za prikaz) ========= */
+function encodeLDI(rd, K){
+  const d = rd - 16;
+  return 0xE000 | ((K & 0xF0) << 4) | ((d & 0x0F) << 4) | (K & 0x0F);
+}
+function encodeADD(rd, rr){
+  const r4 = (rr >> 4) & 1;
+  const d4 = (rd >> 4) & 1;
+  return 0x0C00 | (r4<<9) | (d4<<8) | ((rd&0x0F)<<4) | (rr&0x0F);
+}
+function encodeSUB(rd, rr){
+  const r4 = (rr >> 4) & 1;
+  const d4 = (rd >> 4) & 1;
+  return 0x1800 | (r4<<9) | (d4<<8) | ((rd&0x0F)<<4) | (rr&0x0F);
+}
+function encodeAND(rd, rr){
+  const r4 = (rr >> 4) & 1;
+  const d4 = (rd >> 4) & 1;
+  return 0x2000 | (r4<<9) | (d4<<8) | ((rd&0x0F)<<4) | (rr&0x0F);
+}
+function encodeEOR(rd, rr){
+  const r4 = (rr >> 4) & 1;
+  const d4 = (rd >> 4) & 1;
+  return 0x2400 | (r4<<9) | (d4<<8) | ((rd&0x0F)<<4) | (rr&0x0F);
+}
+function encodeOR(rd, rr){
+  const r4 = (rr >> 4) & 1;
+  const d4 = (rd >> 4) & 1;
+  return 0x2800 | (r4<<9) | (d4<<8) | ((rd&0x0F)<<4) | (rr&0x0F);
+}
+function encodeMOV(rd, rr){
+  const r4 = (rr >> 4) & 1;
+  const d4 = (rd >> 4) & 1;
+  return 0x2C00 | (r4<<9) | (d4<<8) | ((rd&0x0F)<<4) | (rr&0x0F);
+}
+function encodeINC(rd){ return 0x9403 | ((rd & 0x1F) << 4); }
+function encodeDEC(rd){ return 0x940A | ((rd & 0x1F) << 4); }
+function encodeNOP(){ return 0x0000; }
+
+function encodeJMP(k){
+  const k16 = (k >> 16) & 1;
+  const k17_20 = (k >> 17) & 0x0F;
+  const k21 = (k >> 21) & 1;
+  const w1 = 0x940C | (k21<<8) | (k17_20<<4) | k16;
+  const w2 = (k & 0xFFFF);
+  return [w1,w2];
+}
+
+/* ========= Parser ========= */
+function parseProgram(text){
+  const rawLines = text.split(/\r?\n/);
+  const cleaned = [];
+  const labels = new Map();
+  let pc = 0;
+
+  for(const line of rawLines){
+    const n = normLine(line);
+    if(!n) continue;
+    const mLab = n.match(/^([A-Za-z_]\w*)\s*:\s*(.*)$/);
+    if(mLab){
+      const name = mLab[1];
+      const rest = (mLab[2]||"").trim();
+      if(!labels.has(name)) labels.set(name, pc);
+      if(rest) cleaned.push({ text: rest, src: line });
+      continue;
+    }
+    cleaned.push({ text: n, src: line });
+  }
+
+  pc = 0;
+  const ins = [];
+  const issues = [];
+
+  function regNum(r){
+    const m = r.match(/^R(\d+)$/i);
+    if(!m) return NaN;
+    const v = parseInt(m[1],10);
+    return (v>=0 && v<=31) ? v : NaN;
+  }
+
+  for(const row of cleaned){
+    const t = row.text;
+
+    let m = t.match(/^NOP\s*$/i);
+    if(m){ ins.push({ op:"NOP", words:1, src: row.src, addr: pc }); pc += 1; continue; }
+
+    m = t.match(/^LDI\s+(R\d+)\s*,\s*([^\s]+)\s*$/i);
+    if(m){
+      const rd = regNum(m[1]);
+      const K = parseImm(m[2]);
+      if(Number.isNaN(rd) || rd<16 || rd>31) issues.push(`LDI: Rd mora biti R16–R31: ${row.src}`);
+      if(Number.isNaN(K) || K<0 || K>255) issues.push(`LDI: konstanta mora biti 0..255: ${row.src}`);
+      ins.push({ op:"LDI", rd, K, words:1, src: row.src, addr: pc });
+      pc += 1; continue;
+    }
+
+    m = t.match(/^(ADD|SUB|AND|OR|EOR|MOV)\s+(R\d+)\s*,\s*(R\d+)\s*$/i);
+    if(m){
+      const op = m[1].toUpperCase();
+      const rd = regNum(m[2]);
+      const rr = regNum(m[3]);
+      if(Number.isNaN(rd) || Number.isNaN(rr)) issues.push(`${op}: neispravan registar: ${row.src}`);
+      ins.push({ op, rd, rr, words:1, src: row.src, addr: pc });
+      pc += 1; continue;
+    }
+
+    m = t.match(/^(INC|DEC)\s+(R\d+)\s*$/i);
+    if(m){
+      const op = m[1].toUpperCase();
+      const rd = regNum(m[2]);
+      if(Number.isNaN(rd)) issues.push(`${op}: neispravan registar: ${row.src}`);
+      ins.push({ op, rd, words:1, src: row.src, addr: pc });
+      pc += 1; continue;
+    }
+
+    m = t.match(/^JMP\s+([A-Za-z_]\w*|0x[0-9a-f]+|\d+)\s*$/i);
+    if(m){
+      const target = m[1];
+      ins.push({ op:"JMP", target, words:2, src: row.src, addr: pc });
+      pc += 2; continue;
+    }
+
+    issues.push(`Nepodržana instrukcija: ${row.src}`);
+  }
+
+  for(const i of ins){
+    if(i.op!=="JMP") continue;
+    let k = NaN;
+    if(labels.has(i.target)) k = labels.get(i.target);
+    else k = parseImm(i.target);
+    if(Number.isNaN(k) || k<0) issues.push(`JMP: ne mogu razriješiti odredište: ${i.src}`);
+    i.k = k|0;
+  }
+
+  const memWords = [];
+  for(const i of ins){
+    if(i.op==="NOP") memWords.push({ addr:i.addr, word: encodeNOP(), src:i.src });
+    if(i.op==="LDI") memWords.push({ addr:i.addr, word: encodeLDI(i.rd,i.K), src:i.src });
+    if(i.op==="ADD") memWords.push({ addr:i.addr, word: encodeADD(i.rd,i.rr), src:i.src });
+    if(i.op==="SUB") memWords.push({ addr:i.addr, word: encodeSUB(i.rd,i.rr), src:i.src });
+    if(i.op==="AND") memWords.push({ addr:i.addr, word: encodeAND(i.rd,i.rr), src:i.src });
+    if(i.op==="OR")  memWords.push({ addr:i.addr, word: encodeOR(i.rd,i.rr), src:i.src });
+    if(i.op==="EOR") memWords.push({ addr:i.addr, word: encodeEOR(i.rd,i.rr), src:i.src });
+    if(i.op==="MOV") memWords.push({ addr:i.addr, word: encodeMOV(i.rd,i.rr), src:i.src });
+    if(i.op==="INC") memWords.push({ addr:i.addr, word: encodeINC(i.rd), src:i.src });
+    if(i.op==="DEC") memWords.push({ addr:i.addr, word: encodeDEC(i.rd), src:i.src });
+    if(i.op==="JMP"){
+      const [w1,w2] = encodeJMP(i.k);
+      memWords.push({ addr:i.addr, word:w1, src:i.src });
+      memWords.push({ addr:i.addr+1, word:w2, src:"(JMP operand)" });
+    }
+  }
+
+  const labelAt = new Map();
+  for(const [name,a] of labels.entries()) labelAt.set(a,name);
+
+  return { ins, memWords, issues, labelAt, wordSize: pc };
+}
+
+/* ========= CPU model ========= */
+function initialCPU(){
+  return { pc:0, cc:0, sp:0x08FF, regs:new Array(32).fill(0), I:0,T:0,H:0,S:0,V:0,N:0,Z:0,C:0 };
+}
+function sregByte(cpu){
+  return ((cpu.I&1)<<7)|((cpu.T&1)<<6)|((cpu.H&1)<<5)|((cpu.S&1)<<4)|
+         ((cpu.V&1)<<3)|((cpu.N&1)<<2)|((cpu.Z&1)<<1)|((cpu.C&1)<<0);
+}
+function updateNZSV(cpu, r){
+  cpu.Z = ((r&0xFF)===0) ? 1 : 0;
+  cpu.N = ((r&0x80)!==0) ? 1 : 0;
+  cpu.S = (cpu.N ^ cpu.V) ? 1 : 0;
+}
+function updateLogicFlags(cpu, r){
+  cpu.V = 0;
+  updateNZSV(cpu, r);
+}
+
+/* ========= Execute ========= */
+function execOne(cpu, ins, carryMode){
+  const out = structuredClone(cpu);
+
+  if(ins.op==="NOP"){ out.pc += 1; out.cc += 1; return out; }
+
+  if(ins.op==="LDI"){
+    out.regs[ins.rd] = ins.K & 0xFF;
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="MOV"){
+    out.regs[ins.rd] = out.regs[ins.rr] & 0xFF;
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="ADD"){
+    const a = out.regs[ins.rd] & 0xFF;
+    const b = out.regs[ins.rr] & 0xFF;
+    const sum = a + b;
+    const r = sum & 0xFF;
+    out.regs[ins.rd] = r;
+
+    out.C = (sum > 0xFF) ? 1 : 0;
+    out.V = (((a ^ ~b) & (a ^ r) & 0x80) !== 0) ? 1 : 0;
+    out.H = (((a & 0x0F) + (b & 0x0F)) > 0x0F) ? 1 : 0;
+    updateNZSV(out, r);
+
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="SUB"){
+    const a = out.regs[ins.rd] & 0xFF;
+    const b = out.regs[ins.rr] & 0xFF;
+    const diff = a - b;
+    const r = diff & 0xFF;
+    out.regs[ins.rd] = r;
+
+    out.V = (((a ^ b) & (a ^ r) & 0x80) !== 0) ? 1 : 0;
+    out.H = (((~a & b) | (b & r) | (r & ~a)) & 0x08) ? 1 : 0;
+    out.C = (carryMode==="avr") ? ((a < b) ? 0 : 1) : 1;
+
+    updateNZSV(out, r);
+
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="AND"){
+    const r = (out.regs[ins.rd] & out.regs[ins.rr]) & 0xFF;
+    out.regs[ins.rd] = r;
+    updateLogicFlags(out, r);
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="OR"){
+    const r = (out.regs[ins.rd] | out.regs[ins.rr]) & 0xFF;
+    out.regs[ins.rd] = r;
+    updateLogicFlags(out, r);
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="EOR"){
+    const r = (out.regs[ins.rd] ^ out.regs[ins.rr]) & 0xFF;
+    out.regs[ins.rd] = r;
+    updateLogicFlags(out, r);
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="INC"){
+    const a = out.regs[ins.rd] & 0xFF;
+    const r = (a + 1) & 0xFF;
+    out.regs[ins.rd] = r;
+    out.V = (r === 0x80) ? 1 : 0;
+    updateNZSV(out, r);
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="DEC"){
+    const a = out.regs[ins.rd] & 0xFF;
+    const r = (a - 1) & 0xFF;
+    out.regs[ins.rd] = r;
+    out.V = (r === 0x7F) ? 1 : 0;
+    updateNZSV(out, r);
+    out.pc += 1; out.cc += 1;
+    return out;
+  }
+
+  if(ins.op==="JMP"){ out.pc = ins.k|0; out.cc += 3; return out; }
+
+  out.pc += (ins.words||1);
+  out.cc += 1;
+  return out;
+}
+
+/* ========= Global state ========= */
+let parsed = null;
+let steps = [];
+let stepIdx = 0;
+let running = false;
+let timer = null;
+
+/* ========= Viz SVG ========= */
+const vizEl = $("viz");
+const B = {
+  mem:   { x: 30,  y: 40,  w: 260, h: 190, title:"Program Memory", value:"16-bit riječi (word)" },
+  proc:  { x: 320, y: 40,  w: 240, h: 90,  title:"CPU", value:"PC / CC / SP" },
+  regs:  { x: 320, y: 145, w: 240, h: 85,  title:"Registri", value:"R16 / R17" },
+  alu:   { x: 590, y: 40,  w: 280, h: 90,  title:"ALU", value:"Aritmetika / logika" },
+  sreg:  { x: 590, y: 145, w: 280, h: 85,  title:"SREG", value:"Z N V C ..." }
+};
+function center(box){ return {x: box.x+box.w/2, y: box.y+box.h/2}; }
+function bottomCenterInner(box, inset=14){ return {x: box.x+box.w/2, y: box.y+box.h-inset}; }
+
+function svgBlock(id, b){
+  return `
+    <g id="blk_${id}" class="blk">
+      <rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14" ry="14"
+            fill="#f3f4f6" stroke="#d1d5db" stroke-width="2"></rect>
+      <text x="${b.x+b.w/2}" y="${b.y+24}" text-anchor="middle"
+            font-size="13" font-weight="900" fill="#111827">${b.title}</text>
+      <foreignObject x="${b.x+12}" y="${b.y+32}" width="${b.w-24}" height="${b.h-44}">
+        <div xmlns="http://www.w3.org/1999/xhtml"
+             style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;
+                    font:600 12px system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111827;
+                    line-height:1.2;padding:0 8px;word-break:break-word;">
+          <span id="val_${id}">${escapeHtml(b.value)}</span>
+        </div>
+      </foreignObject>
+    </g>
+  `;
+}
+
+function initSVG(){
+  const old = vizEl.querySelector("svg");
+  if(old) old.remove();
+
+  const svgNS="http://www.w3.org/2000/svg";
+  const svg=document.createElementNS(svgNS,"svg");
+  svg.setAttribute("viewBox","0 0 900 260");
+  svg.setAttribute("aria-label","AVR vizualizacija");
+  svg.innerHTML = `
+    <defs>
+      <marker id="head" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="var(--arrow)"></polygon>
+      </marker>
+    </defs>
+
+    <text id="arrowLabel" x="450" y="22" text-anchor="middle" font-size="12" font-weight="900" fill="#6b7280"></text>
+
+    <line id="w1" class="wire" x1="${B.mem.x+B.mem.w}" y1="${center(B.mem).y}" x2="${B.proc.x}" y2="${center(B.proc).y}" stroke="#111827" stroke-width="2"></line>
+    <line id="w2" class="wire" x1="${B.mem.x+B.mem.w}" y1="${center(B.mem).y+35}" x2="${B.regs.x}" y2="${center(B.regs).y}" stroke="#111827" stroke-width="2"></line>
+    <line id="w3" class="wire" x1="${B.regs.x+B.regs.w}" y1="${center(B.regs).y}" x2="${B.alu.x}" y2="${center(B.alu).y}" stroke="#111827" stroke-width="2"></line>
+    <line id="w4" class="wire" x1="${B.alu.x}" y1="${center(B.alu).y+10}" x2="${B.regs.x+B.regs.w}" y2="${center(B.regs).y+10}" stroke="#111827" stroke-width="2"></line>
+    <line id="w5" class="wire" x1="${B.alu.x+B.alu.w}" y1="${center(B.alu).y}" x2="${B.sreg.x}" y2="${center(B.sreg).y}" stroke="#111827" stroke-width="2"></line>
+
+    ${svgBlock("mem",B.mem)}
+    ${svgBlock("proc",B.proc)}
+    ${svgBlock("regs",B.regs)}
+    ${svgBlock("alu",B.alu)}
+    ${svgBlock("sreg",B.sreg)}
+
+    <line id="arrow1" class="arrow" stroke="var(--arrow)" stroke-width="4" marker-end="url(#head)"></line>
+    <circle id="token" class="token" r="7" fill="var(--blue)"></circle>
+  `;
+
+  vizEl.prepend(svg);
+}
+
+function setActiveBlocks(active){
+  const ids=["mem","proc","regs","alu","sreg"];
+  const any=active && Object.values(active).some(Boolean);
+  ids.forEach(id=>{
+    const g=document.getElementById(`blk_${id}`);
+    if(!g) return;
+    const on=!!active[id];
+    const rect=g.querySelector("rect");
+    g.classList.toggle("active",on);
+    g.classList.toggle("dim",any && !on);
+    rect.setAttribute("fill", on ? "var(--hiBg)" : "#f3f4f6");
+    rect.setAttribute("stroke", on ? "var(--hi)" : "#d1d5db");
+  });
+  ["w1","w2","w3","w4","w5"].forEach(w=>{
+    const el=document.getElementById(w);
+    if(el) el.classList.toggle("on", !!any);
+  });
+}
+
+function setArrow(fromKey,toKey,label){
+  const arrow=document.getElementById("arrow1");
+  const lab=document.getElementById("arrowLabel");
+  if(!arrow || !lab) return;
+
+  if(!fromKey || !toKey){
+    arrow.classList.remove("on","draw");
+    arrow.setAttribute("x1","0"); arrow.setAttribute("y1","0");
+    arrow.setAttribute("x2","0"); arrow.setAttribute("y2","0");
+    lab.textContent=""; lab.setAttribute("fill","#6b7280");
+    return null;
+  }
+
+  const map={mem:B.mem, proc:B.proc, regs:B.regs, alu:B.alu, sreg:B.sreg};
+  const fromB=map[fromKey], toB=map[toKey];
+  const a={from:bottomCenterInner(fromB,14), to:bottomCenterInner(toB,14)};
+  const dx=a.to.x-a.from.x, dy=a.to.y-a.from.y;
+  const len=Math.sqrt(dx*dx+dy*dy) || 1;
+
+  arrow.setAttribute("x1",String(a.from.x));
+  arrow.setAttribute("y1",String(a.from.y));
+  arrow.setAttribute("x2",String(a.to.x));
+  arrow.setAttribute("y2",String(a.to.y));
+  arrow.style.setProperty("--dash", String(len));
+  arrow.setAttribute("stroke-dasharray", String(len));
+  arrow.setAttribute("stroke-dashoffset", String(len));
+
+  lab.textContent=label || "";
+  lab.setAttribute("fill","#ef4444");
+
+  arrow.classList.remove("draw");
+  arrow.classList.add("on");
+  requestAnimationFrame(()=>{ void arrow.getBBox(); arrow.classList.add("draw"); });
+
+  return {x1:a.from.x,y1:a.from.y,x2:a.to.x,y2:a.to.y};
+}
+
+/* ===== Token animation + “PRO” flow sequencing ===== */
+let flowRunId = 0;
+
+function animateTokenLine(x1,y1,x2,y2, duration=420, runId=0){
+  const token = document.getElementById("token");
+  if(!token) return Promise.resolve();
+  token.classList.add("on");
+  const start = performance.now();
+
+  return new Promise(resolve=>{
+    function frame(now){
+      if(runId !== flowRunId){ token.classList.remove("on"); return resolve(); }
+      const t = Math.min(1, (now-start)/duration);
+      const x = x1 + (x2-x1)*t;
+      const y = y1 + (y2-y1)*t;
+      token.setAttribute("cx", String(x));
+      token.setAttribute("cy", String(y));
+      if(t < 1) requestAnimationFrame(frame);
+      else {
+        setTimeout(()=>{
+          if(runId === flowRunId) token.classList.remove("on");
+          resolve();
+        }, 110);
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+async function runFlowSequence(flows){
+  // cancel previous
+  flowRunId++;
+  const runId = flowRunId;
+
+  if(!flows || !flows.length){
+    setArrow(null,null,"");
+    const token = document.getElementById("token");
+    if(token) token.classList.remove("on");
+    return;
+  }
+
+  for(const f of flows){
+    if(runId !== flowRunId) return;
+    const line = setArrow(f.from, f.to, f.label || "");
+    if(!line) continue;
+    await animateTokenLine(line.x1,line.y1,line.x2,line.y2, f.duration ?? 420, runId);
+    // tiny pause so the sequence is readable
+    await new Promise(r=>setTimeout(r, f.pause ?? 90));
+  }
+}
+
+/* ========= Machine-language view in captions ========= */
+function memWordAtAddr(addr){
+  const cell = parsed?.memWords?.find(x=>x.addr===addr);
+  return cell ? (cell.word & 0xFFFF) : null;
+}
+function fmtRegBin(r){
+  return `${hex2(r)} <span class="muted">(${bin8Grouped(r)})</span>`;
+}
+function fmtFetchHTML(cpu, ins){
+  const pc = cpu.pc|0;
+  const byteAddr = pc*2;
+  const w1 = memWordAtAddr(pc);
+  const w2 = (ins?.op==="JMP") ? memWordAtAddr(pc+1) : null;
+
+  const parts = [];
+  parts.push(`<b>PC</b> pokazuje na word adresu <code>${hex4(pc)}</code> (byte adresa = <code>${hex4(byteAddr)}</code> = PC×2).`);
+  if(w1!==null){
+    parts.push(`Dohvaćena riječ: <code>0x${wordHex(w1)}</code> <span class="muted">(${bin16Grouped(w1)})</span>${w2!==null ? ` i druga riječ <code>0x${wordHex(w2)}</code> <span class="muted">(${bin16Grouped(w2)})</span> (JMP je 2 riječi)` : ""}.`);
+  } else {
+    parts.push(`Dohvaćena riječ: <span class="muted">n/a</span>.`);
+  }
+  parts.push(`<b>DECODE:</b> iz op-koda i operanda CPU prepoznaje instrukciju i operande (registri/konstante/adrese).`);
+  if(ins?.src) parts.push(`Linija programa: <code>${escapeHtml(normLine(ins.src) || ins.src)}</code>`);
+
+  return `<div><div class="k">FETCH / DECODE</div><ul>${parts.map(p=>`<li>${p}</li>`).join("")}</ul></div>`;
+}
+function fmtExecHTML(before, after, ins, carryMode){
+  const op = ins.op;
+  const pcBefore = before.pc|0;
+  const pcAfter  = after.pc|0;
+
+  const lines = [];
+  lines.push(`<b>Izvršava se</b> <code>${escapeHtml(normLine(ins.src) || ins.src)}</code> na PC=<code>${hex4(pcBefore)}</code>.`);
+
+  function regChange(rd){
+    return `R${rd}: ${fmtRegBin(before.regs[rd])} → ${fmtRegBin(after.regs[rd])} <span class="muted">(signed: ${signed8(before.regs[rd])} → ${signed8(after.regs[rd])})</span>`;
+  }
+
+  if(op==="NOP"){
+    lines.push(`NOP ne mijenja registre ni SREG. Samo <b>PC+1</b>, <b>CC+1</b>.`);
+  } else if(op==="LDI"){
+    lines.push(`Učitavanje konstante: <code>R${ins.rd} ← ${hex2(ins.K)}</code> <span class="muted">(${bin8Grouped(ins.K)})</span>.`);
+    lines.push(`<b>Promjena:</b> ${regChange(ins.rd)}.`);
+    lines.push(`SREG se ovdje ne mijenja (u ovoj simulaciji).`);
+  } else if(op==="MOV"){
+    lines.push(`Kopiranje: <code>R${ins.rd} ← R${ins.rr}</code>.`);
+    lines.push(`<b>Promjena:</b> ${regChange(ins.rd)}.`);
+    lines.push(`SREG se ne mijenja.`);
+  } else if(op==="ADD" || op==="SUB"){
+    const a = before.regs[ins.rd] & 0xFF;
+    const b = before.regs[ins.rr] & 0xFF;
+    const sym = (op==="ADD") ? "+" : "−";
+    lines.push(`ALU računa: <code>${hex2(a)} ${sym} ${hex2(b)} = ${hex2(after.regs[ins.rd])}</code>`);
+    lines.push(`<span class="muted">binarno: ${bin8Grouped(a)} ${sym} ${bin8Grouped(b)} → ${bin8Grouped(after.regs[ins.rd])}</span>`);
+    lines.push(`<b>Promjena:</b> ${regChange(ins.rd)}.`);
+    lines.push(`<b>SREG:</b> Z=${after.Z}, N=${after.N}, V=${after.V}, S=${after.S}, C=${after.C}${op==="SUB" ? ` <span class="muted">(carry mode: ${carryMode})</span>` : ""}.`);
+    if(after.V){
+      lines.push(`<b>Overflow (V=1):</b> rezultat se ne može ispravno prikazati u signed 8-bit rasponu (-128..127).`);
+    }
+    lines.push(`<span class="muted">Sign:</span> N prati MSB (bit7). S = N ⊕ V (kombinirani “signed” znak kad postoji overflow).`);
+  } else if(op==="AND" || op==="OR" || op==="EOR"){
+    const a = before.regs[ins.rd] & 0xFF;
+    const b = before.regs[ins.rr] & 0xFF;
+    const sym = (op==="AND") ? "&" : (op==="OR") ? "|" : "^";
+    lines.push(`Logička operacija: <code>${hex2(a)} ${sym} ${hex2(b)} = ${hex2(after.regs[ins.rd])}</code>`);
+    lines.push(`<span class="muted">binarno: ${bin8Grouped(a)} ${sym} ${bin8Grouped(b)} → ${bin8Grouped(after.regs[ins.rd])}</span>`);
+    lines.push(`<b>Promjena:</b> ${regChange(ins.rd)}.`);
+    lines.push(`<b>SREG:</b> Z=${after.Z}, N=${after.N}, V=${after.V} (logičke: 0), S=${after.S}.`);
+  } else if(op==="INC" || op==="DEC"){
+    const a = before.regs[ins.rd] & 0xFF;
+    const sym = (op==="INC") ? "+1" : "−1";
+    lines.push(`Aritmetika 1: <code>${hex2(a)} ${sym} = ${hex2(after.regs[ins.rd])}</code>`);
+    lines.push(`<span class="muted">binarno: ${bin8Grouped(a)} ${sym} → ${bin8Grouped(after.regs[ins.rd])}</span>`);
+    lines.push(`<b>Promjena:</b> ${regChange(ins.rd)}.`);
+    lines.push(`<b>SREG:</b> Z=${after.Z}, N=${after.N}, V=${after.V}, S=${after.S}.`);
+    lines.push(`<span class="muted">Napomena:</span> overflow je samo na rubovima (0x7F↔0x80).`);
+  } else if(op==="JMP"){
+    lines.push(`Skok: <code>PC ← ${hex4(ins.k)}</code> (JMP je 2 riječi u memoriji).`);
+    lines.push(`<b>PC:</b> ${hex4(pcBefore)} → ${hex4(pcAfter)}.`);
+    lines.push(`<b>CC:</b> +3 (pojednostavljeno).`);
+  }
+
+  lines.push(`<span class="muted">Nakon EXEC: PC=${hex4(pcAfter)}, CC=${after.cc}</span>`);
+  return `<div><div class="k">EXEC</div><ul>${lines.map(p=>`<li>${p}</li>`).join("")}</ul></div>`;
+}
+
+/* ========= Steps ========= */
+function makeSteps(p, carryMode){
+  const st=[];
+  const insAt=new Map(p.ins.map(x=>[x.addr,x]));
+  let cpu=initialCPU();
+
+  const MAX_EXEC=30;
+  for(let k=0;k<MAX_EXEC;k++){
+    const ins=insAt.get(cpu.pc);
+    if(!ins){
+      st.push({
+        title:"STOP",
+        descHTML:`<div>Nema instrukcije na PC=<code>${hex4(cpu.pc)}</code>. Program je završio ili je PC izvan memorije.</div>`,
+        active:{proc:true},
+        flow:[],
+        cpu:structuredClone(cpu),
+        ins:null,
+        phase:"stop"
+      });
+      break;
+    }
+
+    st.push({
+      title:`FETCH @ PC=${hex4(cpu.pc)}`,
+      descHTML: fmtFetchHTML(cpu, ins),
+      active:{mem:true, proc:true},
+      flow:[{from:"mem",to:"proc",label:"FETCH",duration:420}],
+      cpu:structuredClone(cpu),
+      ins, phase:"fetch"
+    });
+
+    const before=structuredClone(cpu);
+    cpu = execOne(cpu, ins, carryMode);
+
+    let active={proc:true};
+    let flow=[];
+
+    if(ins.op==="LDI"){
+      active={mem:true, regs:true, proc:true};
+      flow=[
+        {from:"mem",to:"regs",label:"LDI (imm)",duration:420}
+      ];
+    } else if(["ADD","SUB","AND","OR","EOR"].includes(ins.op)){
+      active={regs:true, alu:true, sreg:true, proc:true};
+      flow=[
+        {from:"regs",to:"alu",label:"operandi",duration:360},
+        {from:"alu",to:"regs",label:"rezultat",duration:360},
+        {from:"alu",to:"sreg",label:"zastavice",duration:360},
+      ];
+    } else if(["INC","DEC"].includes(ins.op)){
+      active={regs:true, alu:true, sreg:true, proc:true};
+      flow=[
+        {from:"regs",to:"alu",label:ins.op,duration:360},
+        {from:"alu",to:"regs",label:"rezultat",duration:360},
+        {from:"alu",to:"sreg",label:"zastavice",duration:360},
+      ];
+    } else if(ins.op==="MOV"){
+      active={regs:true, proc:true};
+      flow=[{from:"regs",to:"regs",label:"MOV",duration:320}];
+    } else if(ins.op==="JMP"){
+      active={proc:true, mem:true};
+      flow=[{from:"proc",to:"mem",label:"JMP (PC←k)",duration:420}];
+    } else if(ins.op==="NOP"){
+      active={proc:true};
+      flow=[];
+    }
+
+    st.push({
+      title:`EXEC: ${ins.op}`,
+      descHTML: fmtExecHTML(before, cpu, ins, carryMode),
+      active, flow,
+      cpu:structuredClone(cpu),
+      ins, phase:"exec"
+    });
+  }
+  return st;
+}
+
+/* ========= Render ========= */
+function renderSREGBits(cpu){
+  const bits=[["I"],["T"],["H"],["S"],["V"],["N"],["Z"],["C"]];
+  $("sregBits").innerHTML = bits.map(([k])=>{
+    const on = cpu[k] ? "on" : "off";
+    return `<div class="bit ${on}"><b>${k}</b><span>${cpu[k]?1:0}</span></div>`;
+  }).join("");
+}
+function renderMemoryGrid(){
+  const cpu=steps[stepIdx]?.cpu || initialCPU();
+  const pc=cpu.pc|0;
+  const insAt=new Map(parsed.ins.map(x=>[x.addr,x]));
+  const curIns=insAt.get(pc);
+  const activeAddrs=new Set([pc]);
+  if(curIns && curIns.op==="JMP") activeAddrs.add(pc+1);
+
+  $("memGrid").innerHTML = parsed.memWords.map(cell=>{
+    const isActive = activeAddrs.has(cell.addr);
+    const label = parsed.labelAt.get(cell.addr);
+    return `
+      <div class="memCell ${isActive?'active':''}">
+        <div class="mono"><b>${hex4(cell.addr)}</b> (word) • mem ${hex4(cell.addr*2)} (byte)</div>
+        ${label ? `<div class="muted">label: <b>${escapeHtml(label)}</b></div>` : ``}
+        <div class="mono" style="margin-top:6px;">0x${wordHex(cell.word)}</div>
+        <div class="muted" style="margin-top:6px;">${escapeHtml(cell.src)}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function render(){
+  if(!steps.length){
+    $("stepCounter").textContent="";
+    $("stepTitle").textContent="Nema koraka";
+    $("stepDesc").innerHTML="Klikni <b>Primijeni</b> da se program parsira i generiraju koraci.";
+    runFlowSequence([]); // clear
+    return;
+  }
+  const s=steps[stepIdx];
+  const cpu=s.cpu;
+
+  $("stepCounter").textContent = `Korak ${stepIdx+1}/${steps.length}`;
+  $("stepTitle").textContent = s.title;
+  $("stepDesc").innerHTML  = s.descHTML || "";
+
+  $("pc").textContent = `${hex4(cpu.pc)} → mem ${hex4(cpu.pc*2)}`;
+  $("cc").textContent = String(cpu.cc);
+  $("sp").textContent = hex4(cpu.sp);
+
+  const r16 = cpu.regs[16] & 0xFF;
+  const r17 = cpu.regs[17] & 0xFF;
+  $("regs").textContent = `R16=${hex2(r16)} (${bin8Grouped(r16)}) | R17=${hex2(r17)} (${bin8Grouped(r17)})`;
+
+  const sreg = sregByte(cpu);
+  $("sregHex").textContent = `SREG = 0x${(sreg).toString(16).toUpperCase().padStart(2,"0")}`;
+  renderSREGBits(cpu);
+
+  const vMem=$("val_mem"), vProc=$("val_proc"), vRegs=$("val_regs"), vAlu=$("val_alu"), vSreg=$("val_sreg");
+  if(vMem) vMem.textContent = `16-bit riječi (word)`;
+  if(vProc) vProc.textContent = `PC=${hex4(cpu.pc)} | CC=${cpu.cc} | SP=${hex4(cpu.sp)}`;
+  if(vRegs) vRegs.textContent = `R16=${hex2(r16)} (${bin8Grouped(r16)}) | R17=${hex2(r17)} (${bin8Grouped(r17)})`;
+  if(vAlu) vAlu.textContent = `ADD/SUB/AND/OR/EOR/INC/DEC`;
+  if(vSreg) vSreg.textContent = `S=${cpu.S} V=${cpu.V} N=${cpu.N} Z=${cpu.Z} C=${cpu.C}`;
+
+  setActiveBlocks(s.active || {});
+  renderMemoryGrid();
+
+  // PRO: run multi-flow per step (cancel-safe)
+  runFlowSequence(s.flow || []);
+
+  $("play").disabled = running;
+  $("pause").disabled = !running;
+}
+
+/* ========= Playback ========= */
+function stop(){
+  running=false;
+  if(timer){ clearTimeout(timer); timer=null; }
+  render();
+}
+function tick(){
+  if(!running) return;
+  const speed=Number($("speed").value || 1800);
+  timer=setTimeout(()=>{
+    stepIdx=Math.min(steps.length-1, stepIdx+1);
+    render();
+    if(stepIdx>=steps.length-1) stop();
+    else tick();
+  }, speed);
+}
+function play(){
+  if(running) return;
+  running=true;
+  render();
+  tick();
+}
+function prev(){ stop(); stepIdx=Math.max(0, stepIdx-1); render(); }
+function next(){ stop(); stepIdx=Math.min(steps.length-1, stepIdx+1); render(); }
+function restart(){ stop(); stepIdx=0; render(); }
+
+/* ========= Self-test ========= */
+function setTestSummary(state, passCount,totalCount, note){
+  const hint = $("testHint");
+  if(state==="pass"){ hint.className="badge ok"; hint.textContent="PASS"; }
+  else if(state==="fail"){ hint.className="badge bad"; hint.textContent="FAIL"; }
+  else { hint.className="badge info"; hint.textContent="INFO"; }
+  $("testScore").textContent = `${passCount}/${totalCount}`;
+  $("testNote").textContent = note || "";
+}
+function renderTestTable(rows){
+  $("testTableWrap").innerHTML = `
+    <table>
+      <tr><th>Test</th><th>Očekivano</th><th>Dobiveno</th><th>Status</th></tr>
+      ${rows.map(r=>`
+        <tr>
+          <td>${escapeHtml(r.name)}</td>
+          <td class="mono">${escapeHtml(r.exp)}</td>
+          <td class="mono">${escapeHtml(r.got)}</td>
+          <td>${r.status}</td>
+        </tr>
+      `).join("")}
+    </table>
+  `;
+}
+function runSelfTest(){
+  if(!parsed){
+    setTestSummary("fail",0,1,"Nema programa. Klikni “Primijeni”.");
+    renderTestTable([{name:"Parser", exp:"Bez grešaka", got:"Nema programa", status:"❌"}]);
+    return;
+  }
+
+  const rows=[];
+  let pass=0, total=0;
+
+  total++;
+  if(parsed.issues.length){
+    rows.push({name:"Parser", exp:"Bez grešaka", got: parsed.issues[0], status:"❌"});
+  } else { pass++; rows.push({name:"Parser", exp:"Bez grešaka", got:"OK", status:"✅"}); }
+
+  total++;
+  if(!parsed.memWords.length){
+    rows.push({name:"Program Memory", exp:"Bar 1 riječ", got:"Prazno", status:"❌"});
+  } else { pass++; rows.push({name:"Program Memory", exp:"Neprazno", got:`${parsed.memWords.length} riječi`, status:"✅"}); }
+
+  total++;
+  const knownOps = new Set(["NOP","LDI","ADD","SUB","JMP","MOV","AND","OR","EOR","INC","DEC"]);
+  const badOp = parsed.ins.find(i=>!knownOps.has(i.op));
+  if(badOp){
+    rows.push({name:"Skup instrukcija", exp:"Samo podržane", got: badOp.op, status:"❌"});
+  } else { pass++; rows.push({name:"Skup instrukcija", exp:"Samo podržane", got:"OK", status:"✅"}); }
+
+  const state = (pass===total) ? "pass" : "fail";
+  setTestSummary(state, pass, total, `Carry mode: ${$("carryMode").value==="avr" ? "AVR" : "Učenje"}`);
+  renderTestTable(rows);
+}
+
+/* ========= Examples + Apply ========= */
+const EX1 =
+`; Primjer 1: Petlja (ADD/SUB/JMP)
+ldi r16, 0x00
+ldi r17, 0x81
+petlja:
+add r16, r17
+add r16, r17
+sub r16, r17
+sub r16, r17
+jmp petlja
+`;
+
+const EX2 =
+`; Primjer 2: Bit-operacije + INC/DEC (pokazuje Z/N i logičke operacije)
+ldi r16, 0x0F     ; 0000 1111
+ldi r17, 0xF0     ; 1111 0000
+mov r16, r17      ; R16 = 0xF0
+or  r16, r17      ; R16 = 0xF0
+eor r16, r17      ; R16 = 0x00 (Z=1)
+inc r16           ; R16 = 0x01
+dec r16           ; R16 = 0x00 (Z=1)
+and r16, r17      ; R16 = 0x00
+nop
+jmp kraj
+kraj:
+nop
+`;
+
+const EX3 =
+`; Primjer 3: Overflow (V) + sign bit (N/S)
+; 1) 0x7F (127) + 0x01 = 0x80 (-128)  -> V=1, N=1, S = N xor V = 0
+; 2) 0x80 (-128) - 0x01 = 0x7F (127) -> V=1, N=0, S = 1
+ldi r16, 0x7F
+ldi r17, 0x01
+add r16, r17      ; 127 + 1 overflow u signed
+sub r16, r17      ; -128 - 1 overflow u signed
+nop
+jmp kraj
+kraj:
+nop
+`;
+
+function applyProgram(){
+  const mode = $("carryMode").value;
+  parsed = parseProgram($("program").value);
+
+  initSVG();
+  steps = makeSteps(parsed, mode);
+  stepIdx = 0;
+  stop();
+
+  if($("autoTest").checked) runSelfTest();
+}
+
+/* ========= Events ========= */
+$("restart").addEventListener("click", restart);
+$("play").addEventListener("click", play);
+$("pause").addEventListener("click", stop);
+$("prev").addEventListener("click", prev);
+$("next").addEventListener("click", next);
+$("speed").addEventListener("change", ()=>{ if(running){ stop(); play(); } });
+
+$("apply").addEventListener("click", applyProgram);
+
+$("loadExample").addEventListener("click", ()=>{
+  const pick = $("examplePick").value;
+  $("program").value = (pick==="ex2") ? EX2 : (pick==="ex3") ? EX3 : EX1;
+  applyProgram();
+});
+
+$("carryMode").addEventListener("change", applyProgram);
+$("autoTest").addEventListener("change", ()=>{ if($("autoTest").checked) runSelfTest(); });
+
+$("runTests").addEventListener("click", runSelfTest);
+
+document.addEventListener("keydown",(e)=>{
+  if(e.key==="ArrowLeft") prev();
+  if(e.key==="ArrowRight") next();
+});
+
+/* ========= Init ========= */
+$("program").value = EX1;
+initSVG();
+applyProgram();
+</script>
+</body>
+</html>
